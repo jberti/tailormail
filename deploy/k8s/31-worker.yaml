@@ -1,0 +1,30 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker
+  namespace: tailormail
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: { app: worker }
+  template:
+    metadata:
+      labels: { app: worker }
+    spec:
+      containers:
+        - name: worker
+          image: ghcr.io/example/tailormail-backend:0.1.0
+          command: ["python", "-m", "app.worker.main"]
+          envFrom:
+            - configMapRef: { name: tailormail-config }
+            - secretRef: { name: tailormail-secrets }
+          livenessProbe:
+            exec:
+              command: ["python", "-c", "import os,sys,time; sys.exit(0 if time.time()-os.path.getmtime('/tmp/worker-health') < 300 else 1)"]
+            initialDelaySeconds: 90
+            periodSeconds: 60
+          resources:
+            requests: { cpu: 100m, memory: 192Mi }
+            limits: { memory: 768Mi }

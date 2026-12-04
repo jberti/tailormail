@@ -1,0 +1,22 @@
+# Requires an ingress controller and cert-manager with a ClusterIssuer named letsencrypt.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: tailormail
+  namespace: tailormail
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+spec:
+  tls:
+    - hosts: [mail.example.com]
+      secretName: tailormail-tls
+  rules:
+    - host: mail.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: web
+                port: { number: 80 }

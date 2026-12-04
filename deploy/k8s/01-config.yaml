@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tailormail-config
+  namespace: tailormail
+data:
+  PUBLIC_BASE_URL: "https://mail.example.com"
+  AGENT_MODEL: "claude-sonnet-4-6"
+  GEMINI_MODEL: "gemini-4-hydrogen"
+  CORS_ORIGINS: "https://mail.example.com"
