@@ -1,0 +1,11 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "paths": { "@tailormail/api-client": ["../packages/api-client/src/index.ts"] },
+    "types": ["jest", "node"]
+  },
+  "include": ["**/*.ts", "**/*.tsx", "app.config.ts"],
+  "exclude": ["node_modules"]
+}

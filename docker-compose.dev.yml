@@ -1,0 +1,14 @@
+# Local development database. Tests can also run without it (embedded Postgres via pgserver).
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: tailormail
+      POSTGRES_PASSWORD: tailormail
+      POSTGRES_DB: tailormail
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - devdata:/var/lib/postgresql/data
+volumes:
+  devdata:

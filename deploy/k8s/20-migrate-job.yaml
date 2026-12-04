@@ -1,0 +1,19 @@
+# Run before (re)deploying api and worker: kubectl apply -f 20-migrate-job.yaml && kubectl -n tailormail wait --for=condition=complete job/tailormail-migrate
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: tailormail-migrate
+  namespace: tailormail
+spec:
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: migrate
+          image: ghcr.io/example/tailormail-backend:0.1.0
+          command: ["alembic", "upgrade", "head"]
+          envFrom:
+            - configMapRef: { name: tailormail-config }
+            - secretRef: { name: tailormail-secrets }

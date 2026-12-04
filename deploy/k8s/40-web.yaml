@@ -1,0 +1,38 @@
+# The web image serves the React app and proxies /api and /u to the api service. TLS is terminated by the Ingress,
+# so Caddy listens on plain HTTP here (DOMAIN=:80).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: tailormail
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: web }
+  template:
+    metadata:
+      labels: { app: web }
+    spec:
+      containers:
+        - name: web
+          image: ghcr.io/example/tailormail-web:0.1.0
+          env:
+            - { name: DOMAIN, value: ":80" }
+          ports:
+            - containerPort: 80
+          readinessProbe:
+            httpGet: { path: /healthz, port: 80 }
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 25m, memory: 32Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  namespace: tailormail
+spec:
+  selector: { app: web }
+  ports:
+    - port: 80
+      targetPort: 80

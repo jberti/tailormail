@@ -1,0 +1,18 @@
+{
+  "cli": { "version": ">= 12.0.0" },
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "env": { "API_BASE_URL": "http://localhost:8000" }
+    },
+    "internal": {
+      "distribution": "internal",
+      "android": { "buildType": "apk" },
+      "env": { "API_BASE_URL": "https://mail.example.com" }
+    }
+  },
+  "submit": {
+    "internal": {}
+  }
+}

@@ -1,0 +1,132 @@
+# Production stack for one VPS:  cp .env.example .env  (fill it in)  &&  docker compose up -d
+# Only Caddy publishes ports (80 and 443). Postgres is reachable only inside the compose network.
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-backend-env: &backend-env
+  DATABASE_URL: postgresql+psycopg://tailormail:${POSTGRES_PASSWORD}@db:5432/tailormail
+  SECRET_KEY: ${SECRET_KEY}
+  ENCRYPTION_KEY: ${ENCRYPTION_KEY}
+  UNSUBSCRIBE_SECRET: ${UNSUBSCRIBE_SECRET}
+  PUBLIC_BASE_URL: ${PUBLIC_BASE_URL}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  FIRST_ADMIN_EMAIL: ${FIRST_ADMIN_EMAIL:-}
+  FIRST_ADMIN_PASSWORD: ${FIRST_ADMIN_PASSWORD:-}
+  AGENT_MODEL: ${AGENT_MODEL:-claude-sonnet-4-6}
+  GEMINI_MODEL: ${GEMINI_MODEL:-gemini-4-hydrogen}
+  CORS_ORIGINS: ${CORS_ORIGINS:-}
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: tailormail
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: tailormail
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tailormail -d tailormail"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [internal]
+    logging: *logging
+
+  migrate:
+    build: ./backend
+    image: tailormail-backend
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    environment: *backend-env
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [internal]
+    logging: *logging
+
+  api:
+    image: tailormail-backend
+    restart: unless-stopped
+    environment: *backend-env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks: [internal]
+    logging: *logging
+
+  worker:
+    image: tailormail-backend
+    command: ["python", "-m", "app.worker.main"]
+    restart: unless-stopped
+    environment: *backend-env
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,sys,time; sys.exit(0 if time.time()-os.path.getmtime('/tmp/worker-health') < 300 else 1)"]
+      interval: 60s
+      timeout: 5s
+      start_period: 90s
+      retries: 3
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks: [internal]
+    logging: *logging
+    # One replica is enough. More would be safe (runs are claimed with row locks) but add nothing.
+
+  caddy:
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - api
+    networks: [internal]
+    logging: *logging
+
+  backup:
+    image: postgres:16
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/backup.sh"]
+    environment:
+      PGHOST: db
+      PGUSER: tailormail
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: tailormail
+      BACKUP_DIR: /backups
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+      BACKUP_HOUR: ${BACKUP_HOUR:-3}
+    volumes:
+      - ./deploy/backup/backup.sh:/backup.sh:ro
+      - backups:/backups
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [internal]
+    logging: *logging
+
+# Optional: keep secrets out of the environment. Mount files and set <NAME>_FILE (for example SECRET_KEY_FILE=/run/secrets/secret_key)
+# secrets:
+#   secret_key:
+#     file: ./secrets/secret_key
+
+networks:
+  internal:
+
+volumes:
+  pgdata:
+  backups:
+  caddy_data:
+  caddy_config:
